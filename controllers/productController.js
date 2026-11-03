@@ -68,9 +68,18 @@ const deleteProductImageFile = (imageUrl) => {
 
 export const getProducts = async (req, res) => {
   try {
-    const page = parseInt(req.query.page, 10) || 1;
-    const limit = parseInt(req.query.limit, 10) || 12;
-    const skip = (page - 1) * limit;
+    const hasExplicitPage = req.query.page !== undefined && req.query.page !== null && req.query.page.toString().trim() !== '';
+    const parsedPage = parseInt(req.query.page, 10);
+    const page = !isNaN(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+
+    const parsedLimit = parseInt(req.query.limit, 10);
+    const limit = !isNaN(parsedLimit) && parsedLimit > 0 ? parsedLimit : 12;
+
+    // Backward-compatible handling:
+    // Mobile application requests /api/products?limit=100 without page to load all catalog products.
+    // When limit=100 is supplied without an explicit page parameter, return all matching products.
+    const fetchAll = parsedLimit === 100 && !hasExplicitPage;
+    const skip = fetchAll ? 0 : (page - 1) * limit;
 
     const {
       search,
@@ -217,19 +226,25 @@ export const getProducts = async (req, res) => {
     else if (sort === 'newest') sortObj = { createdAt: -1 };
 
     const total = await Product.countDocuments(query);
-    const products = await Product.find(query)
+    let productsQuery = Product.find(query)
       .populate('category', 'name slug image description mainCategory')
       .populate('mainCategory', 'name slug image')
-      .sort(sortObj)
-      .skip(skip)
-      .limit(limit);
+      .sort(sortObj);
+
+    if (!fetchAll) {
+      productsQuery = productsQuery
+        .skip(skip)
+        .limit(limit);
+    }
+
+    const products = await productsQuery;
 
     res.status(200).json({
       status: true,
       count: products.length,
       total,
-      page,
-      totalPages: Math.ceil(total / limit) || 1,
+      page: fetchAll ? 1 : page,
+      totalPages: fetchAll ? 1 : (Math.ceil(total / limit) || 1),
       data: products,
     });
   } catch (error) {
