@@ -7,7 +7,8 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node server.js",
     "dev": "nodemon server.js",
-    "insert-admin": "node scripts/insertAdmin.js"
+    "insert-admin": "node scripts/insertAdmin.js",
+    "compress-uploads": "node scripts/compressExistingUploads.js"
   },
   "keywords": [],
   "author": "",
@@ -23,6 +24,7 @@
     "multer": "^2.2.0",
     "nodemailer": "^9.0.6",
     "nodemon": "^3.1.14",
-    "razorpay": "^2.9.8"
+    "razorpay": "^2.9.8",
+    "sharp": "^0.35.6"
   }
 }
