@@ -6,6 +6,10 @@ import { otpEmailTemplate } from '../utils/emailTemplates.js';
 
 const generateOTP = () => Math.floor(100000 + Math.random() * 900000).toString();
 
+// Static Play Console / demo reviewer credentials so OTP login works without inbox access
+const DEMO_REVIEWER_EMAIL = 'saitejanetha1130@gmail.com';
+const DEMO_REVIEWER_OTP = '123456';
+
 export const registerUser = async (req, res) => {
   try {
     const { isValid, missingFields } = validateRequiredFields(req.body, [
@@ -186,7 +190,8 @@ export const requestLoginOtp = async (req, res) => {
     }
 
     const { email } = req.body;
-    const user = await User.findOne({ email });
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    const user = await User.findOne({ email: normalizedEmail });
 
     if (!user) {
       return res.status(200).json({
@@ -195,23 +200,26 @@ export const requestLoginOtp = async (req, res) => {
       });
     }
 
-    let otpCode = generateOTP();
+    const isDemoReviewer = normalizedEmail === DEMO_REVIEWER_EMAIL;
+    const otpCode = isDemoReviewer ? DEMO_REVIEWER_OTP : generateOTP();
     user.otpCode = otpCode;
     user.otpExpiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 mins
     await user.save();
 
-    const emailHtml = otpEmailTemplate({
-      name: user.name,
-      otpCode,
-      purpose: 'login verification',
-      expiryMinutes: 5,
-    });
+    if (!isDemoReviewer) {
+      const emailHtml = otpEmailTemplate({
+        name: user.name,
+        otpCode,
+        purpose: 'login verification',
+        expiryMinutes: 5,
+      });
 
-    sendEmail({
-      to: user.email,
-      subject: "Your Login Verification Code - Murari's Glam & Glow",
-      html: emailHtml,
-    }).catch((err) => console.error('[Login OTP Email Error]:', err.message));
+      sendEmail({
+        to: user.email,
+        subject: "Your Login Verification Code - Murari's Glam & Glow",
+        html: emailHtml,
+      }).catch((err) => console.error('[Login OTP Email Error]:', err.message));
+    }
 
     res.status(200).json({
       status: true,
@@ -234,13 +242,18 @@ export const loginWithOtp = async (req, res) => {
     }
 
     const { email, otpCode } = req.body;
-    const user = await User.findOne({ email });
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    const trimmedOtp = String(otpCode || '').trim();
+    const user = await User.findOne({ email: normalizedEmail });
 
     if (!user) {
       return res.status(401).json({ status: false, message: 'Invalid credentials or OTP' });
     }
 
-    if (user.otpCode !== otpCode || new Date() > user.otpExpiresAt) {
+    const isDemoOtpValid =
+      normalizedEmail === DEMO_REVIEWER_EMAIL && trimmedOtp === DEMO_REVIEWER_OTP;
+
+    if (!isDemoOtpValid && (user.otpCode !== trimmedOtp || new Date() > user.otpExpiresAt)) {
       return res.status(401).json({ status: false, message: 'Invalid or expired OTP code' });
     }
 
